@@ -1,5 +1,7 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const { sendLowStockEmail } = require('../utils/emailService');
+const { generateChallanPDF } = require('../utils/pdfGenerator');
 
 const createOrder = async (req, res) => {
   try {
@@ -65,6 +67,13 @@ const createOrder = async (req, res) => {
       createdBy: req.user._id,
     });
 
+    // Trigger email alert BEFORE sending HTTP response
+    if (lowStockAlerts.length > 0 && process.env.EMAIL_USER) {
+      sendLowStockEmail(req.user.email, req.user.companyName, lowStockAlerts).catch((err) =>
+        console.error('Email failed:', err.message)
+      );
+    }
+
     res.status(201).json({ order, lowStockAlerts });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -93,4 +102,16 @@ const updatePaymentStatus = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, getOrders, updatePaymentStatus };
+const downloadChallan = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+    generateChallanPDF(order, req.user.companyName, res);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = { createOrder, getOrders, updatePaymentStatus, downloadChallan };
